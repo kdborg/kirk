@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SBBRM18RR7"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-SBBRM18RR7');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minesweeper 3D</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/theme.css" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="alternate icon" href="/favicon-32.png" sizes="32x32" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<style>
+  /* Game-local aliases onto the shared site theme tokens (theme.css). */
+  :root {
+    --panel: var(--panel-bg); --line: var(--border); --text: var(--fg); --muted: var(--fg-muted);
+    --ctrl-bg: var(--surface-2); --flag: #ff7a3d;
+    --accent: #4b6584;
+  }
+  html[data-theme='dark'] { --accent: #6ea8ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #app { position: absolute; inset: 0; }
+  canvas { display: block; touch-action: none; }
+  .panel { position: absolute; box-shadow: 0 2px 10px var(--shadow); background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; backdrop-filter: blur(6px); }
+  #hud { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+    flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); }
+  .stat { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; min-width: 64px; text-align: center; }
+  .stat small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  button, select { background: var(--ctrl-bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
+    padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.on { background: var(--flag); border-color: var(--flag); color: #1a0d05; font-weight: 700; }
+  #view { left: 12px; bottom: 12px; width: 240px; }
+  #view h3, #help h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { width: 64px; color: var(--muted); font-size: 12px; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row output { width: 28px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+  #help { right: 12px; bottom: 12px; width: 250px; font-size: 12px; color: var(--muted); }
+  #help b { color: var(--text); font-weight: 600; }
+  #help p { margin: 3px 0; }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; }
+  #overlay.show { display: flex; }
+  #overlay .card { pointer-events: auto; text-align: center; padding: 22px 30px; }
+  #overlay h2 { margin: 0 0 6px; font-size: 28px; }
+  #overlay p { margin: 0 0 14px; color: var(--muted); }
+  #toggleHelp { display: none; }
+  @media (max-width: 760px) {
+    #view { width: auto; right: 12px; bottom: 12px; }
+    #help { display: none; top: 80px; bottom: auto; left: 12px; right: 12px; width: auto; }
+    #help.open { display: block; }
+    #toggleHelp { display: inline-block; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/">
+            <span class="monogram">KDB</span>
+            <span class="brand-text">
+                <h1 class="brand-name">Kirk D. Brown</h1>
+                <span class="tagline">Senior Full-Stack Engineer</span>
+            </span>
+        </a>
+        <div class="header-actions">
+            <a href="/blog/" aria-label="Blog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></a>
+            <a href="https://github.com/kdborg" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+            <a href="https://www.linkedin.com/in/kirk-d-brown/" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="#0A66C2" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a>
+            <button type="button" class="theme-toggle" aria-label="Toggle dark mode">
+                <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            </button>
+        </div>
+    </header>
+
+<div id="stage">
+<div id="app"></div>
+
+<div id="hud" class="panel">
+  <div class="stat"><span id="minesLeft">0</span><small>Mines</small></div>
+  <div class="stat"><span id="time">0</span><small>Time</small></div>
+  <select id="difficulty" aria-label="Difficulty">
+    <option value="easy">Easy · 4³</option>
+    <option value="medium" selected>Medium · 6³</option>
+    <option value="hard">Hard · 8³</option>
+    <option value="expert">Expert · 10³</option>
+  </select>
+  <button id="newGame" title="New game (N)">New game</button>
+  <button id="flagMode" title="Toggle flag mode (F)">⚑ Flag mode</button>
+  <button id="toggleHelp">?</button>
+</div>
+
+<div id="view" class="panel">
+  <h3>View</h3>
+  <div class="row"><label for="axis">Slice axis</label>
+    <select id="axis" style="flex:1"><option value="0">X</option><option value="1" selected>Y</option><option value="2">Z</option></select></div>
+  <div class="row"><label for="sliceFrom">From</label><input id="sliceFrom" type="range" min="0" max="5" value="0"><output id="sliceFromOut">1</output></div>
+  <div class="row"><label for="sliceTo">To</label><input id="sliceTo" type="range" min="0" max="5" value="5"><output id="sliceToOut">6</output></div>
+  <div class="row"><label for="spacing">Spacing</label><input id="spacing" type="range" min="1" max="2.5" step="0.05" value="1.25"><output id="spacingOut">1.25</output></div>
+  <div class="row"><label for="opacity">Opacity</label><input id="opacity" type="range" min="0.1" max="1" step="0.05" value="1"><output id="opacityOut">1</output></div>
+</div>
+
+<div id="help" class="panel">
+  <h3>How to play</h3>
+  <p>Every cell has up to <b>26 neighbors</b> — the full 3×3×3 block around it. A number counts the mines among them.</p>
+  <p><b>Left-click</b> reveal · <b>Right-click</b> / <b>Shift-click</b> flag</p>
+  <p><b>Click a number</b> to reveal around it once its flags are placed</p>
+  <p><b>Drag</b> orbit · <b>Scroll</b> zoom · <b>Right-drag</b> pan</p>
+  <p>Hover any cell to light up its neighbors.</p>
+  <p><b>Q / E</b> shift slice · <b>A</b> cycle axis · <b>F</b> flag mode · <b>N</b> new game</p>
+  <p>Touch: tap reveal, long-press flag.</p>
+</div>
+
+<div id="overlay"><div class="card panel">
+  <h2 id="ovTitle"></h2><p id="ovText"></p><button id="ovBtn">Play again</button>
+</div></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const DIFFS = {
+  easy:   { n: 4,  mines: 5 },
+  medium: { n: 6,  mines: 20 },
+  hard:   { n: 8,  mines: 50 },
+  expert: { n: 10, mines: 100 },
+};
+const NUM_COLORS = ['#4aa3ff', '#5bd16a', '#ff5a5a', '#b07cff', '#ff9f3a', '#3ad7d7', '#ff6fd8', '#ffd23a'];
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const stage = $('stage');
+renderer.setSize(stage.clientWidth, stage.clientHeight);
+$('app').appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, stage.clientWidth / stage.clientHeight, 0.1, 500);
+scene.add(camera);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.12;
+
+scene.add(new THREE.HemisphereLight(0xdde8ff, 0x1a1d2a, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(6, 10, 8);
+scene.add(sun);
+const headLight = new THREE.DirectionalLight(0xffffff, 0.6);
+headLight.position.set(0, 0, 1);
+camera.add(headLight);
+
+const board = new THREE.Group();
+scene.add(board);
+
+// ---------- Shared resources ----------
+const CUBE = 0.86;
+const boxGeo = new THREE.BoxGeometry(CUBE, CUBE, CUBE);
+const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x141a28, transparent: true, opacity: 0.7 });
+const mineGeo = new THREE.IcosahedronGeometry(0.26, 1);
+const spikeGeo = new THREE.ConeGeometry(0.06, 0.2, 6);
+
+const mk = (color, emissive = 0) =>
+  new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.55, metalness: 0.05 });
+const M = {
+  hidden: mk(0x5f74a0),
+  nbr:    mk(0x8fb0e8, 0x1a2c4c),
+  hover:  mk(0xd2e2ff, 0x3a5888),
+  flag:   mk(0xff7a3d, 0x3a1200),
+  flagHL: mk(0xffa877, 0x5a2a00),
+  wrong:  mk(0x5a5a5a, 0x220000),
+  mine:     new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.35, metalness: 0.6 }),
+  mineBoom: new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xaa0000, roughness: 0.4 }),
+};
+const CUBE_MATS = [M.hidden, M.nbr, M.hover, M.flag, M.flagHL, M.wrong];
+
+const texCache = new Map();
+function numberTexture(n) {
+  if (texCache.has(n)) return texCache.get(n);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.font = `bold ${n >= 10 ? 76 : 96}px system-ui, sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(5,8,14,0.9)';
+  g.strokeText(String(n), 64, 70);
+  g.fillStyle = NUM_COLORS[(n - 1) % NUM_COLORS.length];
+  g.fillText(String(n), 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  texCache.set(n, t);
+  return t;
+}
+
+// ---------- Theme ----------
+const THEMES = {
+  light: { bounds: 0x93a9c9, edge: 0x2a3346, edgeAlpha: 0.55 },
+  dark:  { bounds: 0x2c3650, edge: 0x141a28, edgeAlpha: 0.7 },
+};
+let theme = THEMES.dark;
+function applyTheme() {
+  theme = THEMES[window.SiteTheme?.current() === 'light' ? 'light' : 'dark'];
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--scene-bg').trim();
+  scene.background = new THREE.Color(bg || '#14181f');
+  edgeMat.color.setHex(theme.edge);
+  if (boundsHelper) boundsHelper.material.color.setHex(theme.bounds);
+  setOpacity(opacity);
+}
+addEventListener('themechange', applyTheme);
+
+// ---------- Game state ----------
+let N = 6, MINES = 20, diffKey = 'medium';
+let cells = [];
+let state = 'ready';          // ready | playing | won | lost
+let revealedCount = 0, flagCount = 0;
+let startTime = 0, timerId = null;
+let flagMode = false;
+let hoverCell = null;
+let spacing = 1.25, opacity = 1;
+let sliceAxis = 1, sliceFrom = 0, sliceTo = 5;
+let boundsHelper = null;
+
+const pos = (i) => (i - (N - 1) / 2) * spacing;
+const isNbr = (a, b) => a !== b &&
+  Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.z - b.z) <= 1;
+
+function clearBoard() {
+  for (const c of cells) {
+    if (c.sprite) c.sprite.material.dispose();
+  }
+  board.clear();
+  cells = [];
+}
+
+function newGame() {
+  clearBoard();
+  hideOverlay();
+  ({ n: N, mines: MINES } = DIFFS[diffKey]);
+  state = 'ready'; revealedCount = 0; flagCount = 0; hoverCell = null;
+  stopTimer(); $('time').textContent = '0';
+
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = { x, y, z, mine: false, revealed: false, flagged: false, count: 0, nbrs: [], sprite: null, marker: null };
+    c.mesh = new THREE.Mesh(boxGeo, M.hidden);
+    c.mesh.add(new THREE.LineSegments(edgeGeo, edgeMat));
+    c.mesh.userData.cell = c;
+    board.add(c.mesh);
+    cells.push(c);
+  }
+  const at = (x, y, z) => cells[x + N * (y + N * z)];
+  for (const c of cells) {
+    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy && !dz) continue;
+      const x = c.x + dx, y = c.y + dy, z = c.z + dz;
+      if (x >= 0 && y >= 0 && z >= 0 && x < N && y < N && z < N) c.nbrs.push(at(x, y, z));
+    }
+  }
+
+  // Slice UI
+  for (const id of ['sliceFrom', 'sliceTo']) $(id).max = N - 1;
+  sliceFrom = 0; sliceTo = N - 1;
+  $('sliceFrom').value = 0; $('sliceTo').value = N - 1;
+  setOpacity(1);
+
+  layout();
+  frameCamera();
+  updateCounter();
+}
+
+function placeMines(safe) {
+  const forbidden = new Set([safe, ...safe.nbrs]);
+  let pool = cells.filter((c) => !forbidden.has(c));
+  if (pool.length < MINES) pool = cells.filter((c) => c !== safe);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  for (let i = 0; i < MINES; i++) pool[i].mine = true;
+  for (const c of cells) c.count = c.nbrs.reduce((s, n) => s + (n.mine ? 1 : 0), 0);
+}
+
+function reveal(start) {
+  if (state === 'won' || state === 'lost') return;
+  if (start.revealed || start.flagged) return;
+  if (state === 'ready') {
+    placeMines(start);
+    state = 'playing';
+    startTimer();
+  }
+  if (start.mine) { lose(start); return; }
+  const stack = [start];
+  while (stack.length) {
+    const c = stack.pop();
+    if (c.revealed || c.flagged || c.mine) continue;
+    c.revealed = true;
+    revealedCount++;
+    if (c.count > 0) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: numberTexture(c.count), depthWrite: false }));
+      sp.userData.cell = c;
+      c.sprite = sp;
+      board.add(sp);
+    } else {
+      for (const n of c.nbrs) if (!n.revealed) stack.push(n);
+    }
+  }
+  layout();
+  checkWin();
+}
+
+function chord(c) {
+  if (state !== 'playing' || !c.revealed || c.count === 0) return;
+  const flags = c.nbrs.filter((n) => n.flagged).length;
+  if (flags !== c.count) return;
+  for (const n of c.nbrs) {
+    if (state !== 'playing') break;
+    if (!n.revealed && !n.flagged) reveal(n);
+  }
+}
+
+function toggleFlag(c) {
+  if (state === 'won' || state === 'lost' || c.revealed) return;
+  c.flagged = !c.flagged;
+  flagCount += c.flagged ? 1 : -1;
+  refresh(c);
+  updateCounter();
+}
+
+function checkWin() {
+  if (state !== 'playing' || revealedCount !== N * N * N - MINES) return;
+  state = 'won';
+  stopTimer();
+  for (const c of cells) if (c.mine && !c.flagged) { c.flagged = true; flagCount++; refresh(c); }
+  updateCounter();
+  const secs = elapsed();
+  let best = null;
+  try {
+    const key = `ms3d-best-${diffKey}`;
+    best = Number(localStorage.getItem(key)) || null;
+    if (!best || secs < best) { localStorage.setItem(key, String(secs)); best = secs; }
+  } catch { /* storage unavailable */ }
+  showOverlay('Cleared!', `${N}³ cube in ${secs}s` + (best ? ` · best ${best}s` : ''));
+}
+
+function lose(boom) {
+  state = 'lost';
+  stopTimer();
+  for (const c of cells) {
+    if (c.mine && !c.flagged) {
+      c.mesh.visible = false;
+      c.marker = makeMine(c === boom);
+      c.marker.userData.cell = c;
+      board.add(c.marker);
+    } else if (c.flagged && !c.mine) {
+      c.mesh.material = M.wrong;
+    }
+  }
+  setOpacity(0.35);
+  layout();
+  setTimeout(() => showOverlay('Boom.', 'You hit a mine. Orbit around to see where they all were.'), 500);
+}
+
+function makeMine(boom) {
+  const g = new THREE.Group();
+  const mat = boom ? M.mineBoom : M.mine;
+  g.add(new THREE.Mesh(mineGeo, mat));
+  const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],[1,1,1],[-1,-1,1],[1,-1,-1],[-1,1,-1]];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const d of dirs) {
+    const v = new THREE.Vector3(...d).normalize();
+    const s = new THREE.Mesh(spikeGeo, mat);
+    s.quaternion.setFromUnitVectors(up, v);
+    s.position.copy(v).multiplyScalar(0.3);
+    g.add(s);
+  }
+  if (boom) g.scale.setScalar(1.25);
+  return g;
+}
+
+// ---------- Visuals ----------
+function inSlice(c) {
+  const v = sliceAxis === 0 ? c.x : sliceAxis === 1 ? c.y : c.z;
+  return v >= sliceFrom && v <= sliceTo;
+}
+
+function layout() {
+  for (const c of cells) {
+    const p = [pos(c.x), pos(c.y), pos(c.z)];
+    const show = inSlice(c);
+    c.mesh.position.set(...p);
+    c.mesh.visible = show && !c.revealed && !c.marker;
+    if (c.sprite) { c.sprite.position.set(...p); c.sprite.visible = show; }
+    if (c.marker) { c.marker.position.set(...p); c.marker.visible = show; }
+    refresh(c);
+  }
+  if (boundsHelper) board.remove(boundsHelper);
+  const half = ((N - 1) / 2) * spacing + CUBE / 2 + 0.15;
+  boundsHelper = new THREE.Box3Helper(
+    new THREE.Box3(new THREE.Vector3(-half, -half, -half), new THREE.Vector3(half, half, half)), theme.bounds);
+  board.add(boundsHelper);
+}
+
+function refresh(c) {
+  const isH = c === hoverCell;
+  const isN = hoverCell && isNbr(hoverCell, c);
+  if (c.revealed) {
+    if (c.sprite) c.sprite.scale.setScalar(isH ? 0.82 : isN ? 0.7 : 0.62);
+    return;
+  }
+  if (state === 'lost') return;
+  c.mesh.material = c.flagged ? (isH || isN ? M.flagHL : M.flag)
+    : isH ? M.hover : isN ? M.nbr : M.hidden;
+}
+
+function setHover(c) {
+  if (c === hoverCell) return;
+  const old = hoverCell;
+  hoverCell = c;
+  if (old) { refresh(old); old.nbrs.forEach(refresh); }
+  if (c) { refresh(c); c.nbrs.forEach(refresh); }
+}
+
+function setOpacity(v) {
+  opacity = v;
+  $('opacity').value = v;
+  $('opacityOut').textContent = v.toFixed(2);
+  const solid = v >= 0.999;
+  for (const m of CUBE_MATS) {
+    m.transparent = !solid;
+    m.opacity = m === M.hover ? Math.max(v, 0.6) : v;
+    m.depthWrite = solid;
+    m.needsUpdate = true;
+  }
+  edgeMat.opacity = solid ? theme.edgeAlpha : 0.25 + v * 0.4;
+}
+
+function frameCamera() {
+  const d = N * spacing * 2.3 + 2;
+  camera.position.set(d * 0.75, d * 0.6, d);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+function updateCounter() { $('minesLeft').textContent = MINES - flagCount; }
+
+function elapsed() { return state === 'ready' ? 0 : Math.floor((performance.now() - startTime) / 1000); }
+function startTimer() {
+  startTime = performance.now();
+  timerId = setInterval(() => { $('time').textContent = elapsed(); }, 250);
+}
+function stopTimer() { clearInterval(timerId); timerId = null; if (state !== 'ready') $('time').textContent = elapsed(); }
+
+function showOverlay(title, text) { $('ovTitle').textContent = title; $('ovText').textContent = text; $('overlay').classList.add('show'); }
+function hideOverlay() { $('overlay').classList.remove('show'); }
+
+// ---------- Input ----------
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function pick(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const objs = [];
+  for (const c of cells) {
+    if (c.mesh.visible) objs.push(c.mesh);
+    else if (c.sprite && c.sprite.visible) objs.push(c.sprite);
+  }
+  const hit = raycaster.intersectObjects(objs, false)[0];
+  return hit ? hit.object.userData.cell : null;
+}
+
+function act(c, flag) {
+  if (!c || state === 'won' || state === 'lost') return;
+  if (c.revealed) chord(c);
+  else if (flag) toggleFlag(c);
+  else reveal(c);
+}
+
+let down = null, longPress = null;
+canvas.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, button: e.button, moved: false, used: false, touch: e.pointerType === 'touch' };
+  if (down.touch) {
+    clearTimeout(longPress);
+    const d = down;
+    longPress = setTimeout(() => {
+      if (d.moved || d.used) return;
+      const c = pick(d.x, d.y);
+      if (c && !c.revealed) { d.used = true; toggleFlag(c); navigator.vibrate?.(25); }
+    }, 450);
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down.moved = true; clearTimeout(longPress); }
+  if (e.pointerType !== 'touch') setHover(pick(e.clientX, e.clientY));
+});
+canvas.addEventListener('pointerup', (e) => {
+  clearTimeout(longPress);
+  const d = down; down = null;
+  if (!d || d.moved || d.used) return;
+  const c = pick(e.clientX, e.clientY);
+  if (d.button === 1) { if (c) chord(c); return; }
+  act(c, d.button === 2 || e.shiftKey || flagMode);
+});
+canvas.addEventListener('pointerleave', () => setHover(null));
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- UI wiring ----------
+$('difficulty').addEventListener('change', (e) => { diffKey = e.target.value; newGame(); });
+$('newGame').addEventListener('click', newGame);
+$('ovBtn').addEventListener('click', newGame);
+function setFlagMode(v) { flagMode = v; $('flagMode').classList.toggle('on', v); }
+$('flagMode').addEventListener('click', () => setFlagMode(!flagMode));
+$('toggleHelp').addEventListener('click', () => $('help').classList.toggle('open'));
+
+function syncSlice(changed) {
+  sliceFrom = +$('sliceFrom').value;
+  sliceTo = +$('sliceTo').value;
+  if (sliceFrom > sliceTo) {
+    if (changed === 'from') { sliceTo = sliceFrom; $('sliceTo').value = sliceTo; }
+    else { sliceFrom = sliceTo; $('sliceFrom').value = sliceFrom; }
+  }
+  $('sliceFromOut').textContent = sliceFrom + 1;
+  $('sliceToOut').textContent = sliceTo + 1;
+  layout();
+}
+$('sliceFrom').addEventListener('input', () => syncSlice('from'));
+$('sliceTo').addEventListener('input', () => syncSlice('to'));
+$('axis').addEventListener('change', (e) => { sliceAxis = +e.target.value; layout(); });
+$('spacing').addEventListener('input', (e) => {
+  spacing = +e.target.value; $('spacingOut').textContent = spacing.toFixed(2); layout();
+});
+$('opacity').addEventListener('input', (e) => setOpacity(+e.target.value));
+
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'n') newGame();
+  else if (k === 'f') setFlagMode(!flagMode);
+  else if (k === 'a') { sliceAxis = (sliceAxis + 1) % 3; $('axis').value = sliceAxis; layout(); }
+  else if (k === 'q' || k === 'e') {
+    const step = k === 'e' ? 1 : -1;
+    const w = sliceTo - sliceFrom;
+    let from = Math.min(Math.max(sliceFrom + step, 0), N - 1 - w);
+    $('sliceFrom').value = from; $('sliceTo').value = from + w;
+    syncSlice('from');
+  }
+});
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+addEventListener('resize', resize);
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+applyTheme();
+newGame();
+syncSlice('from');
+</script>
+</body>
+</html>
